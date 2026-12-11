@@ -1,0 +1,39 @@
+name: Update TPEx closing quotes
+
+on:
+  schedule:
+    - cron: '23 7,10 * * 1-5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-tpex-quotes.yml'
+      - 'scripts/update-tpex-quotes.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tpex-closing-quotes
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: quote-data
+          path: .quote-data
+      - name: Download and publish official closing prices
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --max-time 30 --retry 3 \
+            https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes \
+            | python3 scripts/update-tpex-quotes.py .quote-data/tpex-quotes.json
+          git -C .quote-data add tpex-quotes.json
+          if git -C .quote-data diff --cached --quiet; then exit 0; fi
+          git -C .quote-data -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Refresh TPEx closing prices'
+          git -C .quote-data push origin HEAD:quote-data

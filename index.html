@@ -91,7 +91,7 @@ body:has(dialog[open]){overflow:hidden}summary{min-height:48px;padding:10px 0}bu
 <div class="field"><label for="name">股票名稱（自動帶入）</label><input id="name" type="text" maxlength="40" placeholder="輸入代號後自動顯示" aria-describedby="nameStatus"></div>
 <p id="nameStatus" class="name-status field full" role="status">輸入代號，會自動帶入股票名稱。</p><div class="field"><label for="shares">目前持有股數</label><input id="shares" type="number" min="0" step="1" inputmode="numeric"></div>
 <div class="field"><label for="cost">目前平均成本（元／股）</label><input id="cost" type="number" min="0" step="0.01" inputmode="decimal"></div>
-<div class="field full"><label for="current">參考股價（元／股）</label><div class="quote-row"><div class="field"><input id="current" type="number" min="0" step="0.01" inputmode="decimal" placeholder="輸入目前行情"></div><button class="btn" id="quote">嘗試取得行情</button></div><div class="quote-status" id="quoteStatus">股價可手動輸入；自動行情因資料來源與瀏覽器限制，可能無法取得。</div></div>
+<div class="field full"><label for="current">參考股價（元／股）</label><div class="quote-row"><div class="field"><input id="current" type="number" min="0" step="0.01" inputmode="decimal" placeholder="輸入目前行情"></div><button class="btn" id="quote">取得行情</button></div><div class="quote-status" id="quoteStatus" role="status">可查詢最近公布的收盤價，也可手動輸入股價。</div></div>
 </div><div class="divider"></div><div class="saved-row"><label for="saved">切換已儲存標的</label><select id="saved"><option value="">選擇股票…</option></select><button class="btn small" id="delete">刪除此檔</button></div></section>
 <section class="panel"><div class="panel-head"><h2>分批補單計畫</h2><span class="step">STEP 02</span></div><div class="tranches" id="tranches"></div><div class="button-row"><button class="btn primary" id="add">＋ 新增一批</button><button class="btn" id="removeAll">清空批次</button></div>
 <details><summary>進階設定：買進手續費</summary><div class="fee-row"><div class="field"><label for="fee">手續費率（%）</label><input id="fee" type="number" min="0" max="5" step="0.0001" value="0" /></div><div class="field"><label for="minFee">每筆最低手續費（元）</label><input id="minFee" type="number" min="0" step="1" value="0" /></div></div><p class="hint">預設不計費用；若要估算手續費，可自行填入券商實際費率及最低收費。原有持股平均成本視為已含其歷史成本，不重複加計。</p></details>
@@ -100,7 +100,7 @@ body:has(dialog[open]){overflow:hidden}summary{min-height:48px;padding:10px 0}bu
 <section class="panel"><div class="panel-head"><h2>分階段成本比較</h2><span class="step">COST</span></div><div class="compare" id="compare"></div><p class="section-note">每一批依順序累加，假設設定價位均成交；不代表市場一定會成交。</p></section>
 <section class="panel"><div class="panel-head"><h2>股價情境試算</h2><span class="step">SCENARIOS</span></div><div class="scenario-grid" id="scenarios"></div><p class="section-note">情境價格以參考股價為中心，分別模擬 ±5%、±10%；若未填參考價，改以加碼後成本為基準。未計未來賣出手續費與證交稅。</p></section>
 <section class="panel"><div class="panel-head"><h2>資料備份</h2><span class="step">DATA</span></div><div class="button-row" style="margin-top:0"><button class="btn" id="export">匯出 JSON</button><button class="btn" id="import">匯入 JSON</button><input hidden type="file" id="file" accept=".json,application/json"></div><p class="section-note">儲存與備份都在本機進行。不同手機、電腦或瀏覽器不會自動同步；若要搬移，使用匯出／匯入。請勿將備份檔公開分享。</p></section>
-</div></div><footer class="foot">台股／ETF 補單計算輔助工具｜所有結果為假設試算，不提供投資建議或交易執行。若有除權息、分割、減資、配息或手續費折扣，請以券商帳務上的實際持股數與成本為準。自動行情資料非保證即時，請核對報價日期與時間。</footer>
+</div></div><footer class="foot">台股／ETF 補單計算輔助工具｜所有結果為假設試算，不提供投資建議或交易執行。若有除權息、分割、減資、配息或手續費折扣，請以券商帳務上的實際持股數與成本為準。自動查詢使用已公布的收盤價，盤中價格請以券商報價為準。</footer>
 </main><div class="toast" id="toast" role="status"></div>
 <dialog class="history-dialog" id="historyDialog" aria-labelledby="historyTitle" aria-describedby="historyNote"><div class="dialog-head"><h2 id="historyTitle">已儲存的股票</h2><button class="btn" id="closeHistory" type="button" autofocus>關閉</button></div><p class="history-note" id="historyNote">點「載入試算」還原持股與補單計畫；同一代號再次儲存會更新紀錄。僅存於此瀏覽器。</p><div class="history-list" id="historyList"></div></dialog>
 <script>
@@ -129,18 +129,19 @@ applyTheme(rememberedTheme);
 $('themeToggle').addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
  const number=v=>{let n=Number(v);return Number.isFinite(n)?Math.max(0,n):0};const integer=v=>Math.floor(number(v));const money=v=>new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',maximumFractionDigits:0}).format(v);const dec=(v,k=2)=>new Intl.NumberFormat('zh-TW',{minimumFractionDigits:k,maximumFractionDigits:k}).format(v);const pct=v=>`${v>=0?'+':''}${dec(v)}%`;
 let batches=[{price:33.5,shares:500},{price:32.5,shares:500}];let saved={};let toastTimer;
+let quoteRequest;
 function notify(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function safeLoad(){try{const obj=JSON.parse(localStorage.getItem(KEY)||'{}');if(obj&&obj.stocks&&typeof obj.stocks==='object'&&!Array.isArray(obj.stocks))saved=Object.fromEntries(Object.entries(obj.stocks).filter(([key,v])=>/^[A-Z0-9]{3,12}$/.test(key)&&v&&typeof v==='object'&&!Array.isArray(v)))}catch{saved={}}}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify({stocks:saved}));return true}catch{notify('儲存失敗：瀏覽器空間不足或不允許儲存，請先匯出備份。');return false}}
 function data(){return {ticker:$('ticker').value.trim().toUpperCase(),name:$('name').value.trim(),shares:integer($('shares').value),cost:number($('cost').value),current:$('current').value===''?null:number($('current').value),batches:batches.map(b=>({price:number(b.price),shares:integer(b.shares)})),fee:number($('fee').value),minFee:number($('minFee').value)}}
-function setData(d){$('ticker').value=String(d.ticker||'');$('name').value=String(d.name||'');$('shares').value=integer(d.shares);$('cost').value=number(d.cost);$('current').value=d.current==null?'':number(d.current);$('fee').value=number(d.fee);$('minFee').value=number(d.minFee);batches=Array.isArray(d.batches)?d.batches.slice(0,30).map(b=>({price:number(b.price),shares:integer(b.shares)})):[];$('nameStatus').textContent=STOCK_NAMES[$('ticker').value]?'名稱已依官方名錄帶入。':'輸入代號，會自動帶入股票名稱。';if(STOCK_NAMES[$('ticker').value])$('name').value=STOCK_NAMES[$('ticker').value];$('quoteStatus').textContent='股價可手動輸入；自動行情可能受資料來源限制。';renderBatches();calculate();}
+function setData(d){$('ticker').value=String(d.ticker||'');$('name').value=String(d.name||'');$('shares').value=integer(d.shares);$('cost').value=number(d.cost);$('current').value=d.current==null?'':number(d.current);$('fee').value=number(d.fee);$('minFee').value=number(d.minFee);batches=Array.isArray(d.batches)?d.batches.slice(0,30).map(b=>({price:number(b.price),shares:integer(b.shares)})):[];$('nameStatus').textContent=STOCK_NAMES[$('ticker').value]?'名稱已依官方名錄帶入。':'輸入代號，會自動帶入股票名稱。';if(STOCK_NAMES[$('ticker').value])$('name').value=STOCK_NAMES[$('ticker').value];resetQuoteStatus();renderBatches();calculate();}
 function renderSaved(){const sel=$('saved'),selected=sel.value;sel.replaceChildren(new Option('選擇股票…',''));Object.keys(saved).sort().forEach(t=>sel.add(new Option(`${t} ${saved[t].name||''}`,t)));if(saved[selected])sel.value=selected;$('history').textContent=`歷史紀錄（${Object.keys(saved).length}）`;renderHistory()}
 function renderBatches(){let root=$('tranches');root.replaceChildren();batches.forEach((b,i)=>{const block=document.createElement('div');block.className='tranche';const head=document.createElement('div');head.className='tranche-title';const title=document.createElement('span');title.textContent=`第 ${i+1} 批`;const del=document.createElement('button');del.className='btn ghost small danger';del.textContent='移除';del.addEventListener('click',()=>{batches.splice(i,1);renderBatches();calculate()});head.append(title,del);const fields=document.createElement('div');fields.className='fields';for(const [key,label,step] of [['price','預計買入價格（元）','0.01'],['shares','預計買入股數','1']]){let div=document.createElement('div');div.className='field';let lab=document.createElement('label');lab.textContent=label;const inp=document.createElement('input');inp.type='number';inp.min='0';inp.step=step;inp.value=b[key];inp.inputMode=key==='shares'?'numeric':'decimal';inp.setAttribute('aria-label',`第${i+1}批${label}`);inp.addEventListener('input',()=>{b[key]=inp.value;calculate()});div.append(lab,inp);fields.append(div)}let subtotal=document.createElement('div');subtotal.className='mini-result';subtotal.id='subtotal-'+i;block.append(head,fields,subtotal);root.append(block)})}
 function calculate(){const d=data();const initial=d.shares*d.cost;let shares=d.shares,invested=initial,extra=0;const feeRate=Math.min(d.fee,5)/100;const rows=[['原持股',d.cost]];d.batches.forEach((b,i)=>{let gross=b.price*b.shares;let fee=b.shares?Math.max(d.minFee,gross*feeRate):0;let amt=gross+fee;extra+=amt;shares+=b.shares;invested+=amt;rows.push([`第 ${i+1} 批後`,shares?invested/shares:0]);const cell=$('subtotal-'+i);if(cell)cell.textContent=`預計支出 ${money(amt)}${fee?'（含手續費 '+money(fee)+'）':''}`});let avg=shares?invested/shares:0;let delta=avg-d.cost;$('heroName').textContent=[d.ticker,d.name].filter(Boolean).join(' ')||'尚未輸入股票';$('avg').textContent='NT$ '+dec(avg,2);$('avgDelta').textContent=d.shares?`相較原成本 ${delta>=0?'+':''}${dec(delta)} 元／股`:'請輸入現有股數與成本';$('extra').textContent=money(extra);$('totalShares').textContent=shares.toLocaleString('zh-TW')+' 股';$('orig').textContent=money(initial);$('total').textContent=money(invested);
 const pnl=$('pnl'),roi=$('roi');if(d.current===null){pnl.textContent='請輸入參考股價';pnl.className='';roi.textContent='';}else{let pl=d.current*shares-invested; pnl.textContent=`${pl>=0?'+':''}${money(pl)}`;pnl.className=pl>=0?'gain':'loss';roi.textContent=invested>0?`未實現報酬率 ${pct(pl/invested*100)}｜以股價 ${dec(d.current)} 元估算`:'尚未投入成本'}
 const compare=$('compare');compare.replaceChildren();const max=Math.max(1,...rows.map(x=>x[1]));rows.forEach(([name,c])=>{const row=document.createElement('div');row.className='bar-row';const label=document.createElement('span');label.textContent=name;const track=document.createElement('div');track.className='bar-track';const fill=document.createElement('div');fill.className='bar-fill';fill.style.width=(c/max*100)+'%';track.append(fill);const val=document.createElement('strong');val.textContent=dec(c);row.append(label,track,val);compare.append(row)});
 const base=d.current===null?(avg||1):d.current;const scenarios=$('scenarios');scenarios.replaceChildren();[.9,.95,1.05,1.1].forEach(factor=>{let p=base*factor;let pl=p*shares-invested;const box=document.createElement('div');box.className='scenario';const a=document.createElement('div');a.className='lbl';a.textContent=`股價 ${factor<1?'':'+'}${Math.round((factor-1)*100)}%`;const b=document.createElement('div');b.className='val '+(pl>=0?'gain':'loss');b.textContent=(pl>=0?'+':'')+money(pl);const c=document.createElement('div');c.className='desc';c.textContent=`模擬股價 ${dec(p)} 元`;box.append(a,b,c);scenarios.append(box)})}
-['ticker','name','shares','cost','current','fee','minFee'].forEach(id=>$(id).addEventListener('input',()=>{calculate();if(id==='ticker'){resolveName();$('quoteStatus').textContent='報價可手動輸入，也可嘗試取得行情。'}}));
+['ticker','name','shares','cost','current','fee','minFee'].forEach(id=>$(id).addEventListener('input',()=>{calculate();if(id==='ticker')resolveName();if(id==='ticker'||id==='current')resetQuoteStatus();}));
 $('add').addEventListener('click',()=>{if(batches.length>=30)return notify('最多 30 批');batches.push({price:0,shares:0});renderBatches();calculate()});$('removeAll').addEventListener('click',()=>{batches=[];renderBatches();calculate()});
 $('save').addEventListener('click',()=>{let d=data();if(!d.ticker||!/^[A-Z0-9]{3,12}$/.test(d.ticker))return notify('請先輸入正確股票代號');const previous=saved[d.ticker];saved[d.ticker]={...d,savedAt:new Date().toISOString()};if(!persist()){if(previous)saved[d.ticker]=previous;else delete saved[d.ticker];return}renderSaved();$('saved').value=d.ticker;notify(`${d.ticker} ${d.name} 已儲存，可從右上角歷史紀錄查看`)});
 $('saved').addEventListener('change',()=>{const d=saved[$('saved').value];if(d&&confirmLoad())setData(d)});
@@ -148,7 +149,98 @@ $('delete').addEventListener('click',()=>{const t=$('saved').value;if(!t)return 
 $('reset').addEventListener('click',()=>{if(!confirm('確定清空目前畫面的輸入？已儲存的股票不受影響。'))return;setData({ticker:'',name:'',shares:0,cost:0,current:null,batches:[{price:0,shares:0}],fee:0,minFee:0});$('saved').value='';notify('畫面已清空')});
 $('export').addEventListener('click',()=>{let blob=new Blob([JSON.stringify({format:'tw-average-calculator-v1',stocks:saved},null,2)],{type:'application/json'});let url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.download='台股補單試算器備份.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已匯出備份檔')});
 $('import').addEventListener('click',()=>$('file').click());$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const beforeImport={...saved};try{if(f.size>2e6)throw Error('檔案過大');const parsed=JSON.parse(await f.text());if(parsed.format!=='tw-average-calculator-v1'||!parsed.stocks||typeof parsed.stocks!=='object'||Array.isArray(parsed.stocks))throw Error('格式不正確');let count=0;for(const [key,v] of Object.entries(parsed.stocks)){if(!/^[A-Z0-9]{3,12}$/.test(key)||!v||typeof v!=='object')continue;saved[key]={ticker:key,name:String(v.name||'').slice(0,40),shares:integer(v.shares),cost:number(v.cost),current:v.current==null?null:number(v.current),fee:number(v.fee),minFee:number(v.minFee),batches:Array.isArray(v.batches)?v.batches.slice(0,30).map(b=>({price:number(b.price),shares:integer(b.shares)})):[]};count++}if(!persist()){saved=beforeImport;return}renderSaved();notify(`成功匯入 ${count} 檔股票`)}catch(err){notify('匯入失敗：'+err.message)}e.target.value=''});
-$('quote').addEventListener('click',async()=>{const t=$('ticker').value.trim().toUpperCase();if(!/^[0-9A-Z]{3,12}$/.test(t))return notify('請先輸入股票代號');const btn=$('quote'),status=$('quoteStatus');btn.disabled=true;btn.textContent='查詢中…';status.className='quote-status';status.textContent='查詢證交所公開報價中…';try{const url=`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent('tse_'+t+'.tw|otc_'+t+'.tw')}&json=1&delay=0&_=${Date.now()}`;const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),6500);let response;try{response=await fetch(url,{signal:controller.signal,cache:'no-store'})}finally{clearTimeout(timer)}if(!response.ok)throw Error('行情服務未回應');let info=await response.json();let matches=(info.msgArray||[]).filter(x=>String(x.c).toUpperCase()===t);let x=matches.find(x=>Number(x.z)>0)||matches.find(x=>Number(x.y)>0);if(!x)throw Error('查無報價或行情暫停');if($('ticker').value.trim().toUpperCase()!==t)return;let z=Number(x.z);let valid=z>0?z:Number(x.y);if(!(valid>0))throw Error('查無有效價格');$('current').value=valid;if(x.n&&!$('name').value)$('name').value=x.n;const day=x.d?`${x.d.slice(0,4)}/${x.d.slice(4,6)}/${x.d.slice(6,8)}`:'日期未知';status.className='quote-status ok';status.textContent=`${z>0?'最近成交價':'前收參考價'} ${dec(valid)} 元｜${day} ${x.t||''}｜來源：TWSE MIS，可能延遲。請核對券商報價。`;calculate()}catch(err){if($('ticker').value.trim().toUpperCase()!==t)return;status.className='quote-status warn';status.textContent=`無法自動取得行情（${err.name==='AbortError'?'連線逾時':err.message}，也可能受跨網域 CORS 限制）。請直接輸入券商顯示的股價，所有試算仍可正常使用。`}finally{btn.disabled=false;btn.textContent='嘗試取得行情'}});
+function resetQuoteStatus() {
+  quoteRequest?.abort();
+  quoteRequest = undefined;
+  $('quote').disabled = false;
+  $('quote').textContent = '取得行情';
+  $('quoteStatus').className = 'quote-status';
+  $('quoteStatus').textContent = '可查詢最近公布的收盤價，也可手動輸入股價。';
+}
+
+async function fetchQuoteData(url, signal) {
+  const timeout = new AbortController();
+  const abort = () => timeout.abort();
+  signal.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 6500);
+  try {
+    const response = await fetch(url, { signal: timeout.signal });
+    if (!response.ok) throw new Error('行情來源未回應');
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+function closingQuote(rawPrice, date, name, source) {
+  const price = Number(String(rawPrice ?? '').replaceAll(',', ''));
+  if (!Number.isFinite(price) || price <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return { price, date: date.replaceAll('-', '/'), name, source };
+}
+
+async function listedClosingQuote(ticker, signal) {
+  const data = await fetchQuoteData('https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?type=ALLBUT0999&response=json', signal);
+  const table = data.tables?.find(table => table.fields?.includes('證券代號') && table.fields.includes('收盤價'));
+  if (!table || !Array.isArray(table.data) || !/^\d{8}$/.test(data.date)) throw new Error('證交所資料格式錯誤');
+  const row = table.data.find(row => row[table.fields.indexOf('證券代號')] === ticker);
+  if (!row) return null;
+  const date = [data.date.slice(0, 4), data.date.slice(4, 6), data.date.slice(6, 8)].join('-');
+  return closingQuote(row[table.fields.indexOf('收盤價')], date, row[table.fields.indexOf('證券名稱')], '證交所');
+}
+
+async function otcClosingQuote(ticker, signal) {
+  const data = await fetchQuoteData('https://raw.githubusercontent.com/nicolememory0327/tw-stock-calculator/quote-data/tpex-quotes.json', signal);
+  if (!data.quotes || !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) throw new Error('櫃買中心資料格式錯誤');
+  const row = data.quotes[ticker];
+  if (!Array.isArray(row)) return null;
+  return closingQuote(row[0], data.date, row[1], '櫃買中心');
+}
+
+$('quote').addEventListener('click', async () => {
+  const ticker = $('ticker').value.trim().toUpperCase();
+  if (!/^[0-9A-Z]{3,12}$/.test(ticker)) return notify('請先輸入股票代號');
+  const request = new AbortController();
+  quoteRequest = request;
+  const btn = $('quote');
+  const status = $('quoteStatus');
+  btn.disabled = true;
+  btn.textContent = '查詢中…';
+  status.className = 'quote-status';
+  status.textContent = '正在查詢最近公布的收盤價…';
+
+  let quote;
+  let sourceUnavailable = false;
+  try {
+    for (const lookup of [listedClosingQuote, otcClosingQuote]) {
+      try {
+        quote = await lookup(ticker, request.signal);
+      } catch {
+        sourceUnavailable = true;
+      }
+      if (request.signal.aborted) return;
+      if (quote) break;
+    }
+    if (!quote) {
+      status.className = 'quote-status warn';
+      status.textContent = sourceUnavailable
+        ? '暫時無法取得收盤價，請稍後再試，或手動輸入券商報價。'
+        : '查不到這個代號的收盤價。請確認代號，或手動輸入券商報價。';
+      return;
+    }
+    $('current').value = quote.price;
+    if (quote.name && !$('name').value) $('name').value = quote.name;
+    status.className = 'quote-status ok';
+    status.textContent = '收盤價 ' + dec(quote.price) + ' 元｜' + quote.date + '｜' + quote.source;
+    calculate();
+  } finally {
+    if (quoteRequest === request) {
+      quoteRequest = undefined;
+      btn.disabled = false;
+      btn.textContent = '取得行情';
+    }
+  }
+});
 
 function confirmLoad(){return confirm('載入會取代畫面上的輸入。若目前有尚未儲存的修改，請先取消並儲存。確定載入？')}
 function deleteStock(t){const previous=saved[t];delete saved[t];if(!persist()){saved[t]=previous;return false}renderSaved();notify(t+' 已移除');return true}
