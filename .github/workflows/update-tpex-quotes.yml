@@ -28,9 +28,12 @@ jobs:
       - name: Download and publish official closing prices
         shell: bash
         run: |
-          curl --fail --silent --show-error --max-time 30 --retry 3 \
-            https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes \
-            | python3 scripts/update-tpex-quotes.py .quote-data/tpex-quotes.json
+          # A file lets curl discard partial responses before retrying.
+          feed=$(mktemp)
+          trap 'rm -f "$feed"' EXIT
+          curl --fail --silent --show-error --max-time 90 --retry 3 --output "$feed" \
+            https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes
+          python3 scripts/update-tpex-quotes.py .quote-data/tpex-quotes.json < "$feed"
           git -C .quote-data add tpex-quotes.json
           if git -C .quote-data diff --cached --quiet; then exit 0; fi
           git -C .quote-data -c user.name='github-actions[bot]' \
