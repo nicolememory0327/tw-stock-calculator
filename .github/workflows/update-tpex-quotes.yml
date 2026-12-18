@@ -31,7 +31,9 @@ jobs:
           # A file lets curl discard partial responses before retrying.
           feed=$(mktemp)
           trap 'rm -f "$feed"' EXIT
-          curl --fail --silent --show-error --max-time 90 --retry 3 --output "$feed" \
+          # TPEx can reset HTTP/2 streams mid-download (curl exit 92).
+          curl --fail --silent --show-error --http1.1 --connect-timeout 15 \
+            --max-time 90 --retry 3 --retry-all-errors --output "$feed" \
             https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes
           python3 scripts/update-tpex-quotes.py .quote-data/tpex-quotes.json < "$feed"
           git -C .quote-data add tpex-quotes.json
